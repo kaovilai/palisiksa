@@ -118,7 +118,7 @@ function viewLearn() {
         <p class="muted small">${esc(l.sub || '')}</p>
         ${l.lessons.length ? `<div class="bar"><i style="width:${l.lessons.length ? d / l.lessons.length * 100 : 0}%"></i></div>
         <ol class="lessons">${l.lessons.map(x => { const p = state.lessons[x.id]; return `<li><a href="#/lesson/${x.id}">${p?.done ? '✓ ' : ''}${esc(x.title)}</a>${p?.best != null ? `<span class="muted small">${p.best}%</span>` : ''}</li>`; }).join('')}</ol>`
-        : `<p class="small empty">ยังไม่มีเนื้อหาในตัว — นำเข้าชุดเนื้อหา (JSON) ได้ที่หน้า ตั้งค่า หรือให้อาจารย์ AI สร้างแบบฝึก</p>`}
+        : `<p class="small empty">ยังไม่มีบทเรียนในระดับนี้</p>`}
       </section>`;
     }).join('')}`;
 }
@@ -137,11 +137,13 @@ function viewLesson(id, tab = 'read') {
 }
 
 function paneRead(L) {
+  const paliBlock = ln => `<div class="pali big">${ln.pali.split(/\s+/).map(w => `<button class="tok" data-w="${esc(w)}">${esc(w)}</button>`).join(' ')}</div>
+      ${prefs.roman ? `<div class="roman">${esc(toRoman(ln.pali))}</div>` : ''}`;
   $('#pane').innerHTML = L.lines.map((ln, i) => `
     <div class="card line">
-      <div class="pali big">${ln.pali.split(/\s+/).map(w => `<button class="tok" data-w="${esc(w)}">${esc(w)}</button>`).join(' ')}</div>
-      ${prefs.roman ? `<div class="roman">${esc(toRoman(ln.pali))}</div>` : ''}
-      <div class="th">${esc(ln.th)}</div>
+      ${L.compose
+        ? `<div class="th big">${esc(ln.th)}</div><details class="reveal"><summary>ดูเฉลยภาษามคธ</summary>${paliBlock(ln)}</details>`
+        : `${paliBlock(ln)}<div class="th">${esc(ln.th)}</div>`}
       <div class="row"><button class="btn" data-say="${i}">🔊 ฟัง</button><button class="btn ghost" data-ask="${i}">ถามอาจารย์ AI</button></div>
     </div>`).join('') + `<div id="sheet" class="sheet" hidden></div>`;
   $('#pane').onclick = e => {

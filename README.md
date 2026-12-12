@@ -32,15 +32,15 @@ node tests/test.mjs           # transliteration, crypto round-trip, merge, curri
 
 Write Pali **only in Thai script** (สนามหลวง convention, with พินทุ ฺ and นิคหิต ํ). IAST is generated automatically by `js/translit.js`.
 
-Built in so far: the foundation level (vowels, consonants, marks, นโม, ไตรสรณคมน์, อิติปิ โส) and a ประโยค ๑–๒ starter (ปุริส declension, วัตตมานา, basic sentences, Dhammapada verses 1, 2, 5 and 183). Levels ป.ธ. ๓–๙ are syllabus outlines. Add lessons by editing `js/curriculum.js`, or import a **content pack** (Settings → นำเข้าชุดเนื้อหา):
+Built in: the foundation level (vowels, consonants, marks, นโม, ไตรสรณคมน์, อิติปิ โส), ประโยค ๑–๒ (ปุริส declension, วัตตมานา, basic sentences, Dhammapada verses 1, 2, 5, 183), and representative lessons for every level from ป.ธ. ๓ to ๙ (Dhammapada, มงคลสูตร, Vinaya terms and the เวรัญชกัณฑ์, the opening verse of the Visuddhimagga, ครุ/ลหุ, the opening of the Abhidhammatthasaṅgaha) plus Thai→มคธ composition drills. These are samples of each level, not the full exam syllabus. Add more by editing `js/curriculum.js`, or import a **content pack** (Settings → นำเข้าชุดเนื้อหา):
 
 ```json
 { "id": "pt3", "title": "ป.ธ. ๓", "lessons": [
-  { "id": "pt3-x", "title": "…", "intro": "…",
+  { "id": "pt3-x", "title": "…", "intro": "…", "compose": false,
     "lines": [ { "pali": "…", "th": "คำแปล", "say": "optional Thai reading for TTS" } ],
     "words": { "token": "meaning" } } ] }
 ```
-Every space-separated token in `lines[].pali` should have an entry in `words`. `tests/test.mjs` checks this for the built-in curriculum.
+Set `"compose": true` for a Thai→มคธ drill: the Thai is shown first and the Pali stays hidden until revealed. Every space-separated token in `lines[].pali` should have an entry in `words`. `tests/test.mjs` checks this for the built-in curriculum.
 
 ## Known limits
 - Speech uses the OS's Thai voice. It reads Thai-script Pali approximately, so use `say` to give a correct reading.

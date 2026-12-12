@@ -1,5 +1,5 @@
 // Offline cache. Bump VERSION whenever you deploy changes.
-const VERSION = 'palisiksa-v1';
+const VERSION = 'palisiksa-v2';
 const FILES = ['./', 'index.html', 'styles.css', 'manifest.webmanifest', 'icon.svg', 'icon-180.png', 'icon-192.png', 'icon-512.png',
   'vendor/qrcode.js', 'js/app.js', 'js/curriculum.js', 'js/translit.js', 'js/sync.js',
   'fonts/noto-serif-thai-latin-400-normal.woff2', 'fonts/noto-serif-thai-latin-600-normal.woff2', 'fonts/noto-serif-thai-latin-ext-400-normal.woff2', 'fonts/noto-serif-thai-latin-ext-600-normal.woff2', 'fonts/noto-serif-thai-thai-400-normal.woff2', 'fonts/noto-serif-thai-thai-600-normal.woff2', 'fonts/sarabun-latin-400-normal.woff2', 'fonts/sarabun-latin-600-normal.woff2', 'fonts/sarabun-latin-ext-400-normal.woff2', 'fonts/sarabun-latin-ext-600-normal.woff2', 'fonts/sarabun-thai-400-normal.woff2', 'fonts/sarabun-thai-600-normal.woff2'];

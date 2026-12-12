@@ -80,6 +80,44 @@ async function gemini(contents, { system, json, schema, onChunk } = {}) {
   return full;
 }
 
+// ---------- Free on-device AI (no key, no server): WebLLM runs an open model via WebGPU ----------
+const WEBLLM_URL = 'https://esm.run/@mlc-ai/web-llm@0.2.89';
+export const LOCAL_MODELS = [
+  ['Qwen3-1.7B-q4f16_1-MLC', 'Qwen3 1.7B — เล็ก เร็ว (ดาวน์โหลดประมาณ 1 GB)'],
+  ['Qwen3-4B-q4f16_1-MLC', 'Qwen3 4B — ตอบดีกว่า (ประมาณ 2.3 GB, ต้องมีหน่วยความจำมาก)'],
+  ['Qwen3-0.6B-q4f16_1-MLC', 'Qwen3 0.6B — เล็กที่สุด (ประมาณ 0.4 GB, คุณภาพต่ำ)'],
+];
+const engineOf = () => prefs.engine || (prefs.apiKey ? 'gemini' : 'local');
+let localEngine = null, localModelLoaded = null, localLoading = null;
+async function getLocalEngine(onProgress) {
+  if (!navigator.gpu) throw new Error('เบราว์เซอร์นี้ไม่รองรับ WebGPU — ใช้ Chrome/Edge เวอร์ชันใหม่ หรือ Safari บน iPadOS/macOS 26 ขึ้นไป หรือใช้ Gemini API key แทน');
+  let model = prefs.localModel || LOCAL_MODELS[0][0];
+  const adapter = await navigator.gpu.requestAdapter();
+  if (!adapter) throw new Error('ไม่พบ GPU ที่ใช้ WebGPU ได้ในเครื่องนี้');
+  if (!adapter.features.has('shader-f16')) model = model.replace('q4f16_1', 'q4f32_1'); // GPUs without fp16 shaders
+  if (localEngine && localModelLoaded === model) return localEngine;
+  if (localLoading) return localLoading;
+  localLoading = (async () => {
+    const webllm = await import(WEBLLM_URL);
+    const cb = r => onProgress?.(r.text);
+    if (localEngine) { await localEngine.reload(model); }
+    else localEngine = await webllm.CreateMLCEngine(model, { initProgressCallback: cb });
+    localModelLoaded = model; return localEngine;
+  })();
+  try { return await localLoading; } finally { localLoading = null; }
+}
+async function localChat(messages, system, onChunk, onProgress) {
+  const eng = await getLocalEngine(onProgress);
+  onChunk('กำลังคิด…');
+  const stream = await eng.chat.completions.create({
+    messages: [{ role: 'system', content: system }, ...messages.slice(-8)],
+    stream: true, temperature: 0.4, extra_body: { enable_thinking: false },
+  });
+  let full = '';
+  for await (const ch of stream) { full += ch.choices[0]?.delta?.content || ''; onChunk(full.replace(/<think>[\s\S]*?<\/think>\s*/g, '')); }
+  return full.replace(/<think>[\s\S]*?<\/think>\s*/g, '');
+}
+
 // Record → decode → 16 kHz mono WAV (works for Safari mp4 and Chrome webm alike)
 async function toWavBase64(blob) {
   const ac = new (window.AudioContext || window.webkitAudioContext)();
@@ -326,7 +364,9 @@ function viewTutor() {
   const seed = sessionStorage.getItem('tutor.seed') || ''; sessionStorage.removeItem('tutor.seed');
   const lvOpts = levels().map(l => `<option value="${l.id}" ${prefs.tutorLevel === l.id ? 'selected' : ''}>${esc(l.title)}</option>`).join('');
   main().innerHTML = `<h1>อาจารย์บาลี AI</h1>
-    ${prefs.apiKey ? '' : `<div class="card bad">ต้องใส่ Gemini API key ของคุณเองในหน้า <a href="#/sync">ตั้งค่า</a> ก่อน (ฟรีที่ Google AI Studio — คีย์เก็บในเครื่องนี้เท่านั้น ไม่ส่งไปที่อื่นนอกจาก Google)</div>`}
+    <p class="small muted">${engineOf() === 'local'
+      ? `ใช้ AI ฟรีในเครื่อง (${esc((LOCAL_MODELS.find(m => m[0] === (prefs.localModel || LOCAL_MODELS[0][0])) || [, ''])[1])}) — ไม่ต้องใช้คีย์ ข้อความไม่ออกจากเครื่อง ครั้งแรกต้องดาวน์โหลดโมเดล · โมเดลเล็กอาจตอบผิดเรื่องบาลี ควรตรวจกับตำรา · <a href="#/sync">เปลี่ยน</a>`
+      : `ใช้ Gemini ด้วยคีย์ของคุณ · <a href="#/sync">เปลี่ยน</a>`}</p>
     <div class="row"><label>ระดับ <select id="lv">${lvOpts}</select></label><button class="btn ghost" id="clr">ล้างแชท</button></div>
     <div class="row chips">${['แยกบทและสัมพันธ์ประโยค: ', 'สร้างโจทย์ติว ๕ ข้อสำหรับชั้นนี้ พร้อมเฉลย', 'ตรวจคำแปลของฉัน: ', 'อธิบายกฎสนธิเบื้องต้นพร้อมตัวอย่าง'].map(c => `<button class="chip" data-c="${esc(c)}">${esc(c.replace(/: $/, ''))}</button>`).join('')}</div>
     <div id="chat">${hist.map(m => `<div class="msg ${m.role}">${fmt(m.text)}</div>`).join('')}</div>
@@ -341,10 +381,12 @@ function viewTutor() {
     const out = chat.lastElementChild;
     const lv = levels().find(l => l.id === prefs.tutorLevel);
     try {
-      const text = await gemini(hist.map(m => ({ role: m.role, parts: [{ text: m.text }] })), {
-        system: `คุณคืออาจารย์สอนภาษาบาลีแบบไทย (หลักสูตรแผนกบาลีสนามหลวง) ผู้เรียนอยู่ระดับ ${lv?.title} (${lv?.sub}). ตอบเป็นภาษาไทย เขียนบาลีด้วยอักษรไทยมีพินทุ/นิคหิตแบบสนามหลวง และวงเล็บ IAST เมื่อช่วยได้ อธิบายวิภัตติ ปัจจัย สัมพันธ์ ตามตำราบาลีไวยากรณ์ ถ้าไม่แน่ใจให้บอกตรง ๆ อย่าแต่งอ้างอิงคัมภีร์ขึ้นเอง`,
-        onChunk: t => { out.innerHTML = fmt(t); out.scrollIntoView({ block: 'end' }); },
-      });
+      const system = `คุณคืออาจารย์สอนภาษาบาลีแบบไทย (หลักสูตรแผนกบาลีสนามหลวง) ผู้เรียนอยู่ระดับ ${lv?.title} (${lv?.sub}). ตอบเป็นภาษาไทย เขียนบาลีด้วยอักษรไทยมีพินทุ/นิคหิตแบบสนามหลวง และวงเล็บ IAST เมื่อช่วยได้ อธิบายวิภัตติ ปัจจัย สัมพันธ์ ตามตำราบาลีไวยากรณ์ ถ้าไม่แน่ใจให้บอกตรง ๆ อย่าแต่งอ้างอิงคัมภีร์ขึ้นเอง`;
+      const onChunk = t => { out.innerHTML = fmt(t); out.scrollIntoView({ block: 'end' }); };
+      const text = engineOf() === 'local'
+        ? await localChat(hist.map(m => ({ role: m.role === 'model' ? 'assistant' : 'user', content: m.text })), system, onChunk,
+            p => { out.innerHTML = `<span class="muted small">กำลังโหลดโมเดลในเครื่อง… ${esc(p)}</span>`; })
+        : await gemini(hist.map(m => ({ role: m.role, parts: [{ text: m.text }] })), { system, onChunk });
       hist.push({ role: 'model', text }); sessionStorage.setItem('tutor.hist', JSON.stringify(hist));
     } catch (err) { out.innerHTML = `<span class="bad">${esc(err.message)}</span>`; hist.pop(); }
   };
@@ -381,11 +423,23 @@ function viewSync() {
       <label>ธีม <select id="theme">${[['auto', 'ตามระบบ'], ['light', 'ใบลานกลางวัน'], ['dark', 'ใบลานกลางคืน']].map(([v, t]) => `<option value="${v}" ${prefs.theme === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
     </section>
     <section class="card">
-      <h2>AI (ไม่บังคับ)</h2>
+      <h2>AI</h2>
+      <label>ระบบ AI <select id="engine">
+        <option value="local" ${engineOf() === 'local' ? 'selected' : ''}>ฟรีในเครื่อง — ไม่ต้องใช้คีย์ (WebLLM)</option>
+        <option value="gemini" ${engineOf() === 'gemini' ? 'selected' : ''}>Gemini — ใช้คีย์ของคุณ (ตรวจการออกเสียงได้)</option>
+      </select></label>
+      <div id="localbox" ${engineOf() === 'local' ? '' : 'hidden'}>
+        <p class="small muted">รันโมเดลโอเพนซอร์สในเบราว์เซอร์ด้วย WebGPU: ไม่มีคีย์ ไม่มีค่าใช้จ่าย ข้อความไม่ออกจากเครื่อง ดาวน์โหลดโมเดลครั้งเดียวแล้วเก็บไว้ในเครื่อง (ใช้ Wi-Fi) · ใช้ได้กับอาจารย์ AI (ข้อความ) เท่านั้น การตรวจเสียงพูดต้องใช้ Gemini · ${navigator.gpu ? '✓ เครื่องนี้รองรับ WebGPU' : '✗ เบราว์เซอร์นี้ไม่รองรับ WebGPU'}</p>
+        <label>โมเดล <select id="lmodel">${LOCAL_MODELS.map(([id, t]) => `<option value="${id}" ${(prefs.localModel || LOCAL_MODELS[0][0]) === id ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>
+        <div class="row"><button class="btn" id="preload">ดาวน์โหลดโมเดลล่วงหน้า</button></div>
+        <p class="small muted" id="lprog"></p>
+      </div>
+      <div id="geminibox" ${engineOf() === 'gemini' ? '' : 'hidden'}>
       <p class="small muted">ใช้ Gemini API key ของคุณเอง (สร้างฟรีที่ Google AI Studio) คีย์เก็บใน localStorage ของเครื่องนี้เท่านั้น ไม่รวมอยู่ในข้อมูลที่ส่งไปเครื่องอื่น และเบราว์เซอร์เรียก Google โดยตรง</p>
       <label>API key <input id="key" type="password" value="${esc(prefs.apiKey)}" autocomplete="off"></label>
       <label>Model <input id="model" value="${esc(prefs.model)}"></label>
       <button class="btn" id="savekey">บันทึก</button>
+      </div>
     </section>
     <section class="card">
       <h2>ชุดเนื้อหาเพิ่มเติม</h2>
@@ -419,6 +473,12 @@ function viewSync() {
   $('#pick').onchange = async e => { const f = e.target.files[0]; if (f) importCode(await f.text()); };
   $('#roman').onchange = e => { prefs.roman = e.target.checked; savePrefs(); };
   $('#theme').onchange = e => { prefs.theme = e.target.value; savePrefs(); applyTheme(); };
+  $('#engine').onchange = e => { prefs.engine = e.target.value; savePrefs(); $('#localbox').hidden = prefs.engine !== 'local'; $('#geminibox').hidden = prefs.engine !== 'gemini'; };
+  $('#lmodel').onchange = e => { prefs.localModel = e.target.value; savePrefs(); };
+  $('#preload').onclick = async () => {
+    try { await getLocalEngine(t => $('#lprog') && ($('#lprog').textContent = t)); $('#lprog').textContent = '✓ โหลดโมเดลเรียบร้อย ใช้งานแบบออฟไลน์ได้'; }
+    catch (err) { $('#lprog').textContent = err.message; }
+  };
   $('#savekey').onclick = () => { prefs.apiKey = $('#key').value.trim(); prefs.model = $('#model').value.trim() || 'gemini-flash-latest'; savePrefs(); toast('บันทึกแล้ว'); };
   $('#pack').onchange = async e => {
     try {

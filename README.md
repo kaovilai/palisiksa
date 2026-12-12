@@ -8,7 +8,8 @@ Learn Pali in Thai script, from the basics up to ป.ธ. ๙. This is a **stati
   - **QR code / link:** the data sits in the URL `#fragment`, which browsers never send to the server. Scan the QR with the iPad or phone camera, enter the passphrase, and it merges.
   - **`.palisync` file:** through the share sheet, AirDrop, Drive or email.
   - Importing **merges** with what is already there (best score kept, vocab united, streak days united), so you can go back and forth between devices.
-- **AI tutor and pronunciation check (optional):** bring your own Gemini API key (free tier from Google AI Studio). The key stays in that device's `localStorage`, is never included in transfers, and the browser calls Google directly.
+- **Free AI tutor with no key:** by default the tutor runs an open model (Qwen3, via [WebLLM](https://github.com/mlc-ai/web-llm)) **inside the browser** using WebGPU. No key, no cost, and messages never leave the device. The model downloads once (about 1 GB for 1.7B, 2.3 GB for 4B; WebLLM is loaded from the jsDelivr CDN and the weights from Hugging Face) and is then cached for offline use. GPUs without fp16 shaders fall back to the q4f32 build automatically. Needs WebGPU: recent Chrome/Edge on desktop and Android, or Safari on iPadOS/macOS 26+. Small models make mistakes with Pali, so check answers against a textbook.
+- **Gemini (optional, better quality, pronunciation check):** bring your own Gemini API key (free tier from Google AI Studio). The key stays in that device's `localStorage`, is never included in transfers, and the browser calls Google directly.
 - **Without AI:** on-device Thai TTS (0.7x / 1x / 1.2x), recording with playback, self-rating, quizzes and Leitner flashcards.
 
 ## Deploy on GitHub Pages
